@@ -2639,6 +2639,49 @@ __srvCtx.app.post("/api/admin/round/real-time", __srvCtx.admin, (req, res) => {
     fixtures: ordered.map((f: any) => __srvCtx.pubFx(f)),
   });
 });
+__srvCtx.app.post("/api/admin/round/no-restrictions", __srvCtx.admin, (req, res) => {
+  const nextVal = req.body?.noRestrictions === void 0 ? true : !!req.body.noRestrictions;
+  const comp = String(req.body?.comp || "").trim();
+  const label = String(req.body?.label || "").trim();
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : null;
+  const roundNum = req.body?.round !== void 0 && req.body?.round !== null && req.body?.round !== "" ? Number(req.body.round) : null;
+  const includeDone = !!req.body?.includeDone;
+  let targets = [];
+  if (ids && ids.length) {
+    const idSet = new Set(ids);
+    targets = __srvCtx.seasonFx().filter((f) => idSet.has(f.id));
+  } else if (comp && label) {
+    targets = __srvCtx.seasonFx().filter((f) => f.comp === comp && (__srvCtx.roundLabel(f) === label || f.label === label));
+  } else if (comp && roundNum !== null && Number.isFinite(roundNum)) {
+    targets = __srvCtx.seasonFx().filter((f) => f.comp === comp && Number(f.round) === roundNum);
+  } else {
+    return __srvCtx.fail(res, "Не указан тур для изменения статуса ограничений");
+  }
+  if (!targets.length) return __srvCtx.fail(res, "Матчи этого тура не найдены");
+  const editable = includeDone ? targets : targets.filter((f) => f.status !== "done");
+  if (!editable.length) {
+    return __srvCtx.fail(res, "Все матчи этого тура уже сыграны");
+  }
+  let changed = 0;
+  for (const f of editable) {
+    const prev = !!f.noRestrictions;
+    f.noRestrictions = nextVal;
+    if (prev !== nextVal) changed++;
+    if (f.noRestrictions) {
+      f.noAuto = false;
+      if (f.status === "scheduled" && f.err) f.err = "";
+    }
+  }
+  __srvCtx.invalidateAgg();
+  __srvCtx.saveNow(false, ["fixtures"]);
+  res.json({
+    ok: 1,
+    noRestrictions: nextVal,
+    updated: editable.length,
+    changed,
+    fixtures: editable.map((f: any) => __srvCtx.pubFx(f)),
+  });
+});
 __srvCtx.app.get("/api/admin/lineups/:fid", __srvCtx.admin, (req, res) => {
   const f = __srvCtx.fx(req.params.fid);
   if (!f) return __srvCtx.fail(res, "\u041D\u0435\u0442 \u043C\u0430\u0442\u0447\u0430");

@@ -80,7 +80,18 @@ export async function renderAdminMatchesDrawTab(rt: AdminTabRuntime): Promise<vo
       <button class="btn alt sm" data-adm-rslot="late_night" title="Расставить матчи тура на 00:20–05:30 МСК">🌌 00:20–05:30</button>
       <input type="time" id="adm_round_real_time" value="${__cliCtx.e((list.find((f: any) => f.status !== 'done') || list[0])?.realTime || list[0]?.time || '19:00')}" style="width:110px" title="Точное время (МСК) сразу для всех несыгранных матчей тура">
       <button class="btn alt sm" id="btn_move_round_time" title="Поставить указанное время сразу всем несыгранным матчам тура">🕒 Всем</button>
-    </div>` : ''}
+    </div>
+    ${(() => {
+      const activeFx = list.filter((f: any) => f.status !== 'done');
+      const nrCount = activeFx.filter((f: any) => !!f.noRestrictions).length;
+      const allNr = activeFx.length > 0 && nrCount === activeFx.length;
+      return `<div class="row" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line);gap:8px;flex-wrap:wrap;align-items:center">
+      <span class="small"><b>Ограничения всего тура:</b></span>
+      <button class="btn sm ${allNr ? 'alt' : ''}" id="btn_round_norestr_on" type="button" ${!activeFx.length || allNr ? 'disabled' : ''} style="${allNr ? 'border-color:#0891b2;color:#0e7490;font-weight:700' : 'background:#0891b2;color:#fff;font-weight:700'}" title="Снять все ограничения (выезд, состав, лимит, дедлайн и др.) сразу для всех несыгранных матчей тура">🔓 Всем «Без ограничений»${activeFx.length ? ` (${nrCount}/${activeFx.length})` : ''}</button>
+      ${nrCount > 0 ? `<button class="btn alt sm" id="btn_round_norestr_off" type="button" title="Вернуть стандартные ограничения для всех несыгранных матчей тура">🔒 Вернуть ограничения всем</button>` : ''}
+      <span class="small muted">${!activeFx.length ? 'все матчи тура сыграны' : (allNr ? 'у всех несыгранных матчей ограничения сняты' : 'применится ко всем несыгранным матчам тура')}</span>
+    </div>`;
+    })()}` : ''}
     <p class="muted small">Все матчи тура играются с подробными событиями, статистикой и мгновенным дублированием каждого события в Telegram-канал. Автозапуск по времени включается в «Настройках».</p></div>
     <div class="panel">${list.length ? list.map((f: any) => `<div class="row sp" style="padding:6px 0;border-bottom:1px solid var(--line)"><div style="flex:1;min-width:260px">${__cliCtx.fxRow(f)}</div><div class="row"><button class="btn alt sm" data-mot="${f.id}" title="${f.isMatchOfTheTour ? (f.matchOfTheTourManual === true ? 'Сбросить ручное закрепление на автовыбор' : 'Выбран автоматически как Матч тура (нажмите, чтобы закрепить вручную)') : 'Назначить главным матчем этого тура'}" style="${f.isMatchOfTheTour ? 'background:#fefce8;color:#854d0e;border-color:#f59e0b;font-weight:700' : ''}">${f.isMatchOfTheTour ? (f.matchOfTheTourManual === true ? '⭐ Матч тура (ручн.)' : '⭐ Матч тура (авто)') : '☆ Матч тура'}</button><button class="btn alt sm" data-ed="${f.id}" title="Изменить дату и время этого матча">📅 Дата/время</button><button class="btn alt sm" data-edref="${f.id}" title="Изменить бригаду арбитров этого матча">⚖️ Судьи</button><button class="btn alt sm" data-norestr="${f.id}" title="${f.noRestrictions ? 'Вернуть стандартные ограничения на этот матч' : 'Снять все ограничения на этот матч (выезд, состав, лимит, дедлайн и др.)'}" style="${f.noRestrictions ? 'background:#ecfeff;color:#0e7490;border-color:#0891b2;font-weight:700' : ''}">${f.noRestrictions ? '🔓 Без огранич.' : '🔓 Снять огранич.'}</button><button class="btn alt sm" data-tech="${f.id}" title="Присудить техническое поражение команде (0:3 / 3:0)" style="color:#b91c1c;border-color:rgba(185,28,28,0.35)">🚫 ТП</button>${f.status === 'scheduled' ? `<button class="btn sm" data-run="${f.id}">Запуск</button><button class="btn alt sm" data-lu="${f.id}">Составы</button>` : ''}${['done', 'live', 'queued', 'generating'].includes(f.status) ? `<button class="btn alt sm" data-rs="${f.id}">Сбросить</button>` : ''}</div></div>`).join('') : '<div class="empty">Нет матчей. Создайте расписание сезона.</div>'}</div>`);
 
@@ -416,6 +427,32 @@ export async function renderAdminMatchesDrawTab(rt: AdminTabRuntime): Promise<vo
         const r = await __cliCtx.act(
           () => __cliCtx.api('/admin/round/real-time', { comp: __cliCtx.AF.comp, label: __cliCtx.AF.round, ids: list.map((f: any) => f.id), realTime: rt }),
           (res: any) => `Время ${res.slotLabel} МСК поставлено всему туру (матчей: ${res.updated})`
+        );
+        if (r) {
+          __cliCtx.S.st = await __cliCtx.api('/state');
+          re();
+        }
+      };
+    }
+    const btnRoundNrOn = __cliCtx.$('#btn_round_norestr_on');
+    if (btnRoundNrOn) {
+      btnRoundNrOn.onclick = async () => {
+        const r = await __cliCtx.act(
+          () => __cliCtx.api('/admin/round/no-restrictions', { comp: __cliCtx.AF.comp, label: __cliCtx.AF.round, ids: list.map((f: any) => f.id), noRestrictions: true }),
+          (res: any) => `Статус «Без ограничений» поставлен всему туру (матчей: ${res.updated})`
+        );
+        if (r) {
+          __cliCtx.S.st = await __cliCtx.api('/state');
+          re();
+        }
+      };
+    }
+    const btnRoundNrOff = __cliCtx.$('#btn_round_norestr_off');
+    if (btnRoundNrOff) {
+      btnRoundNrOff.onclick = async () => {
+        const r = await __cliCtx.act(
+          () => __cliCtx.api('/admin/round/no-restrictions', { comp: __cliCtx.AF.comp, label: __cliCtx.AF.round, ids: list.map((f: any) => f.id), noRestrictions: false }),
+          (res: any) => `Стандартные ограничения возвращены всему туру (матчей: ${res.updated})`
         );
         if (r) {
           __cliCtx.S.st = await __cliCtx.api('/state');

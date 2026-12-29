@@ -1367,6 +1367,17 @@ async function pgFixtures(app: any, comp: any = 'rpl', round?: any) {
         <input type="time" id="fx_round_real_time" value="${__cliCtx.e(curRt)}" style="width:110px" title="Точное время (МСК) сразу для всех несыгранных матчей тура">
         <button class="btn alt sm" id="fx_btn_move_round_time" title="Поставить указанное время сразу всем несыгранным матчам тура">🕒 Всем</button>
       </div>
+      ${(() => {
+        const activeFx = list.filter((f: any) => f.status !== 'done');
+        const nrCount = activeFx.filter((f: any) => !!f.noRestrictions).length;
+        const allNr = activeFx.length > 0 && nrCount === activeFx.length;
+        return `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">
+        <span class="small"><b>Ограничения всего тура:</b></span>
+        <button class="btn sm ${allNr ? 'alt' : ''}" id="fx_btn_round_norestr_on" type="button" ${!activeFx.length || allNr ? 'disabled' : ''} style="${allNr ? 'border-color:#0891b2;color:#0e7490;font-weight:700' : 'background:#0891b2;color:#fff;font-weight:700'}" title="Снять все ограничения (выезд, состав, лимит, дедлайн и др.) сразу для всех несыгранных матчей тура">🔓 Всем «Без ограничений»${activeFx.length ? ` (${nrCount}/${activeFx.length})` : ''}</button>
+        ${nrCount > 0 ? `<button class="btn alt sm" id="fx_btn_round_norestr_off" type="button" title="Вернуть стандартные ограничения для всех несыгранных матчей тура">🔒 Вернуть ограничения всем</button>` : ''}
+        <span class="small muted">${!activeFx.length ? 'все матчи тура сыграны' : (allNr ? 'у всех несыгранных матчей ограничения сняты' : 'применится ко всем несыгранным матчам тура')}</span>
+      </div>`;
+      })()}
     </div>`;
   })() : '';
 
@@ -1442,6 +1453,32 @@ async function pgFixtures(app: any, comp: any = 'rpl', round?: any) {
       const r = await __cliCtx.act(
         () => __cliCtx.api('/admin/round/real-time', { comp, label: cur, ids: list.map((f: any) => f.id), realTime: rt }),
         (res: any) => `Время ${res.slotLabel} МСК поставлено всему туру (матчей: ${res.updated})`
+      );
+      if (r) {
+        __cliCtx.S.st = await __cliCtx.api('/state');
+        pgFixtures(app, comp, round);
+      }
+    };
+  }
+  const btnFxRoundNrOn = __cliCtx.$('#fx_btn_round_norestr_on');
+  if (btnFxRoundNrOn) {
+    btnFxRoundNrOn.onclick = async () => {
+      const r = await __cliCtx.act(
+        () => __cliCtx.api('/admin/round/no-restrictions', { comp, label: cur, ids: list.map((f: any) => f.id), noRestrictions: true }),
+        (res: any) => `Статус «Без ограничений» поставлен всему туру (матчей: ${res.updated})`
+      );
+      if (r) {
+        __cliCtx.S.st = await __cliCtx.api('/state');
+        pgFixtures(app, comp, round);
+      }
+    };
+  }
+  const btnFxRoundNrOff = __cliCtx.$('#fx_btn_round_norestr_off');
+  if (btnFxRoundNrOff) {
+    btnFxRoundNrOff.onclick = async () => {
+      const r = await __cliCtx.act(
+        () => __cliCtx.api('/admin/round/no-restrictions', { comp, label: cur, ids: list.map((f: any) => f.id), noRestrictions: false }),
+        (res: any) => `Стандартные ограничения возвращены всему туру (матчей: ${res.updated})`
       );
       if (r) {
         __cliCtx.S.st = await __cliCtx.api('/state');

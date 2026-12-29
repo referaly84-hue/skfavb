@@ -272,6 +272,32 @@ describe("CSP nonce hardening & HttpOnly session cookie", () => {
     assert.equal(user400.out.statusCode, 400);
     assert.equal(user400.out.body.error, "Некорректный запрос");
   });
+
+  it("guards POST /api/admin/round/no-restrictions behind admin auth and validates input", async () => {
+    const unauthRes = await fetch(`${baseUrl}/api/admin/round/no-restrictions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ comp: "rpl", label: "Тур 1", noRestrictions: true }),
+    });
+    assert.ok(unauthRes.status === 401 || unauthRes.status === 403, `Expected 401/403, got ${unauthRes.status}`);
+
+    const prevAdminCode = process.env.ADMIN_CODE;
+    process.env.ADMIN_CODE = "TEST_ADMIN_NR_ROUND_99";
+    try {
+      const badReqRes = await fetch(`${baseUrl}/api/admin/round/no-restrictions`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-code": "TEST_ADMIN_NR_ROUND_99",
+        },
+        body: JSON.stringify({ noRestrictions: true }),
+      });
+      assert.equal(badReqRes.status, 400);
+    } finally {
+      if (prevAdminCode === undefined) delete process.env.ADMIN_CODE;
+      else process.env.ADMIN_CODE = prevAdminCode;
+    }
+  });
 });
 
 describe("applyTeamBudgetChange (centralized budget + budgetHistory ledger)", () => {
