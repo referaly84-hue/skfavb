@@ -383,18 +383,18 @@ Object.defineProperties(serverCtx, {
   verifyAndConsumeAdProof: { enumerable: true, configurable: true, get: () => verifyAndConsumeAdProof },
 });
 
-const DEFAULT_GEMINI_PRIMARY_MODEL = "gemini-4-hydrogen";
+const DEFAULT_GEMINI_PRIMARY_MODEL = "gemini-3.6-flash";
 
 const DEFAULT_MISTRAL_PRIMARY_MODEL = "ministral-14b-latest";
 
 const DEFAULT_MISTRAL_FALLBACK_MODEL = "ministral-8b-latest";
 
 const GEMINI_PRESET_MODELS = [
-  "gemini-4-hydrogen",
   "gemini-3.6-flash",
   "gemini-3.5-flash",
   "gemini-3.5-flash-lite",
-  "gemini-3.1-flash-lite"
+  "gemini-3.1-flash-lite",
+  "gemini-4-hydrogen"
 ];
 
 const BASE_APP_VERSION = (() => {

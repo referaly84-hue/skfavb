@@ -455,6 +455,18 @@ async function llm(sys: any, user: any, { json = true, schema = null as any, tas
   let bestTransientErr: any = null;
   let hadAnyAttempt = false;
   const isHardKeyBlockErr = (er: any) => !!(er && (er.authInvalid || er.billingInvalid || er.leaked || er.status === 401 || er.status === 402 || er.status === 403 || er.status === 404));
+  const isTimeoutOrOverloadErr = (er: any) => {
+    if (!er) return false;
+    const msg = String(er.message || "");
+    return (
+      er.name === "AbortError" ||
+      er.status === 408 ||
+      er.status === 503 ||
+      er.status === 504 ||
+      er.status === 524 ||
+      /high\s+demand|temporar|overloaded|таймаут|timed?\s*out|aborted/i.test(msg)
+    );
+  };
   const trackErr = (er: any) => {
     last = er;
     if (er && !isHardKeyBlockErr(er)) bestTransientErr = er;
@@ -519,12 +531,12 @@ async function llm(sys: any, user: any, { json = true, schema = null as any, tas
       if (!errObj.truncated && (errObj.authInvalid || errObj.status === 401 || errObj.status === 403 || errObj.status === 429 || errObj.status === 404 || errObj.status >= 500 || errObj.name === "AbortError" || errObj.networkError)) {
         __srvCtx.coolKey(picked, errObj, modelCandidate);
       }
-      if (sameModelErrs >= (gProvs.length > 1 ? 2 : 1)) {
+      if (isTimeoutOrOverloadErr(errObj) || sameModelErrs >= (gProvs.length > 1 ? 2 : 1)) {
         modelIdx++;
         sameModelErrs = 0;
       }
       if (geminiErrorsInCall < maxGeminiErrors && !isGeminiCircuitOpen(Date.now())) {
-        await __srvCtx.sleep(errObj.badJson ? 80 : 180);
+        await __srvCtx.sleep(errObj.status === 429 ? 750 : (errObj.badJson ? 80 : 250));
       }
     }
   }
@@ -574,12 +586,12 @@ async function llm(sys: any, user: any, { json = true, schema = null as any, tas
     const mFallback = __srvCtx.HARDCODED.mistralFallbackModel || __srvCtx.DEFAULT_MISTRAL_FALLBACK_MODEL;
 
     if (!isMistralUsingFallback(Date.now())) {
-      const primaryText = await tryMistralModel(mPrimary, 3);
+      const primaryText = await tryMistralModel(mPrimary, 2);
       if (primaryText !== null) return primaryText;
     }
 
     if (mFallback && mFallback !== mPrimary && isMistralUsingFallback(Date.now()) && !(__srvCtx.mistralSkipUntil > Date.now())) {
-      const fallbackText = await tryMistralModel(mFallback, 3);
+      const fallbackText = await tryMistralModel(mFallback, 2);
       if (fallbackText !== null) return fallbackText;
     }
   }

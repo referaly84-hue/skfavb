@@ -319,9 +319,9 @@ function recordAiKeyAttempt(key: string, model: string, info: { ok: boolean; ms:
 }
 
 async function callProv(p: any, sys: string, user: string, o: any = {}) {
-  const defaultTimeoutMs = p.n === "gemini" && __srvCtx.workerBase()
-    ? (o.max >= 16e3 ? 15e4 : o.max >= 4e3 ? 6e4 : 3e4)
-    : (o.max >= 16e3 ? 18e4 : o.max >= 4e3 ? 6e4 : 3e4);
+  const defaultTimeoutMs = p.n === "gemini"
+    ? (o.max >= 16e3 ? 6e4 : o.max >= 4e3 ? 45e3 : 25e3)
+    : (o.max >= 16e3 ? 6e4 : o.max >= 4e3 ? 4e4 : 25e3);
   const timeoutMs = o.timeoutMs || defaultTimeoutMs;
   const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), timeoutMs);
   try {
@@ -624,7 +624,7 @@ var coolKey = (p: any, e: any, modelOverride?: string) => {
       stickyFallbackModel = null;
     }
   }
-  const transientMs = streak >= 3 ? 3 * 6e4 : streak === 2 ? 45e3 : 20e3;
+  const transientMs = streak >= 3 ? 5 * 6e4 : streak === 2 ? 9e4 : 45e3;
   const rateLimitMs = p?.n === "mistral"
     ? (e.retryAfterMs || (streak >= 2 ? 25e3 : 10e3))
     : (e.retryAfterMs || (streak >= 2 ? 12e4 : 6e4));
