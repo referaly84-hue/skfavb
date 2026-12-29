@@ -11,6 +11,7 @@ import { registerPublicHelpersModule } from "../server_public_helpers.ts";
 import { registerTacticsFatigueModule } from "../server_tactics_fatigue.ts";
 import { registerTelegramAiModule } from "../server_telegram_ai.ts";
 import { registerTmUtilsModule } from "../server_tm_utils.ts";
+import { dedupeExactMatchEvents } from "../src/broadcast_engine.ts";
 
 function makePlayer(id: string, teamId: string, name: string, pos = "ЦП", avail = true) {
   return {
@@ -460,5 +461,22 @@ describe("MIN_MATCH_PLAYERS = 11, forfeit separation, and stall recovery", () =>
     assert.equal(db.fixtures[0].status, "scheduled");
     assert.equal(db.fixtures[1].status, "scheduled");
     assert.equal(db.fixtures[1]._genToken, null);
+  });
+
+  it("dedupeExactMatchEvents removes verbatim duplicate commentary while keeping stateful events", () => {
+    const repeatedLine = "Отличная диагональ на правый фланг, но защитник успевает выбить мяч в аут.";
+    const prev = [{ min: 10, sec: 12, type: "highlight", text: repeatedLine }];
+    const cur = [
+      { min: 51, sec: 5, type: "highlight", text: repeatedLine },
+      { min: 53, sec: 10, type: "possession", text: "Команда уверенно контролирует центр поля и ищет свободную зону!" },
+      { min: 54, sec: 15, type: "possession", text: "Команда уверенно контролирует центр поля и ищет свободную зону." },
+      { min: 56, sec: 20, type: "goal", text: "Мощнейший удар в дальний угол — мяч в сетке ворот!" },
+      { min: 70, sec: 30, type: "goal", text: "Мощнейший удар в дальний угол — мяч в сетке ворот!" },
+    ];
+    const filtered = dedupeExactMatchEvents(cur, prev);
+    assert.equal(filtered.length, 3);
+    assert.equal(filtered[0].min, 53);
+    assert.equal(filtered[1].type, "goal");
+    assert.equal(filtered[2].type, "goal");
   });
 });

@@ -1576,3 +1576,56 @@ export function diversifyMatchEvents(events: any[], prevEvents: any[], ctx: any)
     return ev;
   });
 }
+
+const CRITICAL_NON_DEDUPE_TYPES = new Set([
+  "goal",
+  "own_goal",
+  "yellow",
+  "red",
+  "second_yellow",
+  "sub",
+  "injury",
+  "penalty",
+  "pen_goal",
+  "pen_miss",
+  "var",
+  "ref_error",
+  "halftime",
+  "fulltime",
+  "kickoff",
+]);
+
+function normalizeExactTextKey(raw: any): string {
+  return String(raw || "")
+    .toLowerCase()
+    .replace(/ё/g, "е")
+    .replace(/[^a-zа-я0-9\s]/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function dedupeExactMatchEvents(events: any[], prevEvents: any[] = []): any[] {
+  if (!Array.isArray(events) || !events.length) return [];
+  const seen = new Set<string>();
+  for (const pe of prevEvents || []) {
+    if (!pe || Number(pe.min) < 0 || !pe.text) continue;
+    const key = normalizeExactTextKey(pe.text);
+    if (key.length >= 18) seen.add(key);
+  }
+  const out: any[] = [];
+  for (const ev of events) {
+    if (!ev) continue;
+    const tp = String(ev.type || "");
+    const key = normalizeExactTextKey(ev.text);
+    const isCritical = CRITICAL_NON_DEDUPE_TYPES.has(tp) || Number(ev.min) < 0 || Boolean(ev.disallowedGoal);
+    if (!isCritical && key.length >= 18) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+    } else if (key.length >= 18) {
+      seen.add(key);
+    }
+    out.push(ev);
+  }
+  return out.length > 0 ? out : [events[0]];
+}
+

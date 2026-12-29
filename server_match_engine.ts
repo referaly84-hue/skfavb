@@ -6,7 +6,7 @@ import { settleMatchBonuses } from "./server_match_bonuses.ts";
 import { updateMoraleAfterMatch } from "./server_player_morale.ts";
 import { updateRelationshipsAfterMatch } from "./server_relationships.ts";
 import { saveFixtureStadiumAiEvalFromMatch, settleMatchdayStadium } from "./server_stadium_activities.ts";
-import { auditAiMatchRepetition, buildDisciplinaryProfile, buildRefereeControversyPlan, diversifyMatchEvents, inflectRuClub, inflectRuPerson, resolveMatchCommentatorBooth } from "./src/broadcast_engine.ts";
+import { auditAiMatchRepetition, buildDisciplinaryProfile, buildRefereeControversyPlan, dedupeExactMatchEvents, diversifyMatchEvents, inflectRuClub, inflectRuPerson, resolveMatchCommentatorBooth } from "./src/broadcast_engine.ts";
 import { computeStaffTeamImpact } from "./server_tactics_fatigue.ts";
 import type { ServerContext } from "./server_types.ts";
 import crypto2 from "crypto";
@@ -1769,6 +1769,7 @@ function normalizeEvents(raw: any, a: number, b: number, ctx: any, prev: any[], 
   if (!out.length && minEv > 0) throw new Error("\u043D\u0435\u0442 \u0432\u0430\u043B\u0438\u0434\u043D\u044B\u0445 \u0441\u043E\u0431\u044B\u0442\u0438\u0439");
   if ((minEv > 0 || b >= 1) && out.length > 0) {
     out = diversifyMatchEvents(out, prev, ctx);
+    out = dedupeExactMatchEvents(out, prev);
   }
   if (ctx?.supportsVar !== false && minEv > 0 && out.length > 1) {
     const maxAllowedMin = (breakMins.includes(b) || b >= totalMin) ? b + 9 : b + 2;
