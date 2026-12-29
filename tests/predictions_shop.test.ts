@@ -14,9 +14,25 @@ import {
   rollChestDrop,
   rollWheelReward,
 } from "../server_ads/predictions_shop.ts";
-import { settlePredictionsForFixture } from "../server_ads/predictions_national_logic.ts";
+import { SEASON_PRIZES, settlePredictionsForFixture } from "../server_ads/predictions_national_logic.ts";
 
 describe("Predictions Coin Shop math & pity", () => {
+  it("SEASON_PRIZES uses €200k/20, €100k/10, €50k/5 without cup", () => {
+    assert.deepEqual(
+      SEASON_PRIZES.map((p) => ({
+        place: p.place,
+        prizeEur: p.prizeEur,
+        prizeCoins: p.prizeCoins,
+        hasCup: p.hasCup,
+      })),
+      [
+        { place: 1, prizeEur: 200_000, prizeCoins: 20, hasCup: false },
+        { place: 2, prizeEur: 100_000, prizeCoins: 10, hasCup: false },
+        { place: 3, prizeEur: 50_000, prizeCoins: 5, hasCup: false },
+      ]
+    );
+  });
+
   it("wheel segment weights sum to exactly 100", () => {
     const total = WHEEL_SEGMENTS.reduce((s, seg) => s + seg.weight, 0);
     assert.equal(total, 100);
@@ -147,8 +163,7 @@ describe("Predictions Coin Shop math & pity", () => {
 describe("Predictions Coin Shop HTTP routes", () => {
   let server: Server;
   let baseUrl = "";
-  let currentRole: "guest" | "club" = "guest";
-  let currentActorKey = "guest_user_1";
+  let currentRole: "guest" | "club" | "admin" = "admin";
   let currentTeamId: string | null = null;
   let uidSeq = 1;
 
@@ -164,7 +179,11 @@ describe("Predictions Coin Shop HTTP routes", () => {
     const app = express();
     app.use(express.json());
     app.use((req: any, _res, next) => {
-      if (currentRole === "club") {
+      if (currentRole === "admin") {
+        req.me = { role: "admin", teamId: currentTeamId };
+        if (currentTeamId) req.body = { ...(req.body || {}), teamId: currentTeamId };
+        else req.__verifiedTgAuth = { verified: true, tgId: "999001" };
+      } else if (currentRole === "club") {
         req.me = { role: "club", teamId: currentTeamId };
       } else {
         req.me = null;
@@ -210,11 +229,28 @@ describe("Predictions Coin Shop HTTP routes", () => {
     return { status: res.status, json: await res.json() as any };
   };
 
-  const GUEST_KEY = "user:tg_999001";
+  const ADMIN_KEY = "admin:tg_999001";
 
-  it("GET /api/predictions/shop returns transparent wheel and chest odds", async () => {
+  it("blocks non-admin callers with 403 'В разработке'", async () => {
     currentRole = "guest";
-    db.predictionWallets[GUEST_KEY] = { coins: 100 };
+    currentTeamId = null;
+    const gRes = await fetch(`${baseUrl}/api/predictions/shop`);
+    assert.equal(gRes.status, 403);
+    const gJson = (await gRes.json()) as any;
+    assert.equal(gJson.inDevelopment, true);
+    assert.match(gJson.error, /в разработке/i);
+
+    currentRole = "club";
+    currentTeamId = "t_zenit";
+    const cRes = await post("/api/predictions/shop/spin", { useTicket: true });
+    assert.equal(cRes.status, 403);
+    assert.equal(cRes.json.inDevelopment, true);
+  });
+
+  it("GET /api/predictions/shop returns transparent wheel and chest odds for admin", async () => {
+    currentRole = "admin";
+    currentTeamId = null;
+    db.predictionWallets[ADMIN_KEY] = { coins: 100 };
 
     const res = await fetch(`${baseUrl}/api/predictions/shop`);
     assert.equal(res.status, 200);
@@ -231,8 +267,9 @@ describe("Predictions Coin Shop HTTP routes", () => {
   });
 
   it("buy & equip cosmetics, reject duplicate buy and unowned equip", async () => {
-    currentRole = "guest";
-    db.predictionWallets[GUEST_KEY] = { coins: 200 };
+    currentRole = "admin";
+    currentTeamId = null;
+    db.predictionWallets[ADMIN_KEY] = { coins: 200 };
 
     // Buy emerald frame (15 coins)
     const buyFrame = await post("/api/predictions/shop/buy", { itemId: "frame_emerald" });
@@ -260,9 +297,10 @@ describe("Predictions Coin Shop HTTP routes", () => {
   });
 
   it("spin uses free daily spin first, then ticket, then coins", async () => {
-    currentRole = "guest";
+    currentRole = "admin";
+    currentTeamId = null;
     const w: any = { coins: 20 };
-    db.predictionWallets[GUEST_KEY] = w;
+    db.predictionWallets[ADMIN_KEY] = w;
     const shopState = ensureShopState(w);
     shopState.lastFreeSpinAt = 0;
     shopState.inventory.wheel_ticket = 1;
@@ -285,9 +323,10 @@ describe("Predictions Coin Shop HTTP routes", () => {
   });
 
   it("open-chest consumes free chests first, supports count=3, and converts duplicate cosmetics", async () => {
-    currentRole = "guest";
+    currentRole = "admin";
+    currentTeamId = null;
     const w: any = { coins: 200 };
-    db.predictionWallets[GUEST_KEY] = w;
+    db.predictionWallets[ADMIN_KEY] = w;
     const shopState = ensureShopState(w);
     shopState.freeChests.bronze = 1;
     // Mark all cosmetics owned so any cosmetic rolled converts to coins
@@ -320,15 +359,16 @@ describe("Predictions Coin Shop HTTP routes", () => {
   });
 
   it("club_grant_25k requires a club actor and credits team budget + budgetHistory", async () => {
-    // Guest rejected
-    currentRole = "guest";
-    const guestBuy = await post("/api/predictions/shop/buy", { itemId: "club_grant_25k" });
-    assert.equal(guestBuy.status, 400);
+    // Admin without teamId rejected
+    currentRole = "admin";
+    currentTeamId = null;
+    const noClubBuy = await post("/api/predictions/shop/buy", { itemId: "club_grant_25k" });
+    assert.equal(noClubBuy.status, 400);
 
-    // Club actor succeeds
-    currentRole = "club";
+    // Admin managing club succeeds
+    currentRole = "admin";
     currentTeamId = "t_zenit";
-    const snap = (await (await fetch(`${baseUrl}/api/predictions/shop`)).json()) as any;
+    const snap = (await (await fetch(`${baseUrl}/api/predictions/shop?teamId=t_zenit`)).json()) as any;
     assert.equal(snap.canUseClubGrant, true);
 
     const wKey = "club:t_zenit";

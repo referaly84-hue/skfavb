@@ -709,6 +709,15 @@ export function buildShopBadgeSummary(wallet: any) {
 }
 
 export function registerPredictionsShopRoutes(app: Express, ctx: AdServerContext) {
+  const requireShopAdmin = (req: any, res: any, next: any) => {
+    if (req?.me?.role === 'admin') return next();
+    return res.status(403).json({
+      error: 'Раздел «Магазин» сейчас в разработке',
+      inDevelopment: true,
+    });
+  };
+  app.use('/api/predictions/shop', requireShopAdmin);
+
   app.get('/api/predictions/shop', (req: any, res) => {
     const db = ctx.getDb();
     const hints = extractTgHintsFromReq(ctx, req);

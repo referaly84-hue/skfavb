@@ -47,7 +47,7 @@ export function renderAdminAdsSettingsHtml(ov: any, e: (s: any) => string): stri
       </div>
 
       <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
-        <div class="small muted">Наградить Топ-3 Лиги прогнозов по итогам текущего сезона (€1 250 000 + 10 мон. + Кубок / €500 000 + 5 мон. / €250 000 + 3 мон.)</div>
+        <div class="small muted">Наградить Топ-3 Лиги прогнозов по итогам текущего сезона (€200 000 + 20 мон. / €100 000 + 10 мон. / €50 000 + 5 мон.)</div>
         <button type="button" class="btn alt sm" id="btn_award_pred_season">Выдать призы Лиги прогнозов</button>
       </div>
     </div>

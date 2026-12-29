@@ -80,7 +80,8 @@ export async function renderPredictionsPage(app: HTMLElement, opts?: { forceRelo
 function renderPredictionsContent(app: HTMLElement, data: any) {
   ensureExtStyles();
   ensureShopStyles();
-  const { api, e, toast } = B();
+  const { api, e, toast, S } = B();
+  const isPredAdmin = Boolean(data.isAdmin || S?.me?.role === 'admin');
 
   const wallet = data.wallet;
   const prof = data.profile || {};
@@ -643,7 +644,7 @@ function renderPredictionsContent(app: HTMLElement, data: any) {
       <div style="min-width:220px;flex:1">
         <h1 class="pred-hero-title">Прогноз на тур</h1>
         <div class="pred-hero-sub">
-          Сезон ${e(data.season)} · Призы Топ-3: 1 место — €1 250 000 + 10 мон. + 🏆 Кубок победителя · 2 место — €500 000 + 5 мон. · 3 место — €250 000 + 3 мон.
+          Сезон ${e(data.season)} · Призы Топ-3: 1 место — €200 000 + 20 мон. · 2 место — €100 000 + 10 мон. · 3 место — €50 000 + 5 мон.
         </div>
       </div>
       <div class="pred-hero-right">
@@ -786,7 +787,7 @@ function renderPredictionsContent(app: HTMLElement, data: any) {
         <button type="button" data-pred-tab="matches" class="${PRED_SUBTAB === 'matches' ? 'on' : ''}">Линия матчей (${data.fixtures.length})</button>
         <button type="button" data-pred-tab="leagues" class="${PRED_SUBTAB === 'leagues' ? 'on' : ''}">Таблица лидеров (${data.leaderboard.length})</button>
         <button type="button" data-pred-tab="history" class="${PRED_SUBTAB === 'history' ? 'on' : ''}">Мои ставки (${(data.myPredictions || []).length})</button>
-        <button type="button" data-pred-tab="shop" class="${PRED_SUBTAB === 'shop' ? 'on' : ''}">Магазин${data.shopSummary?.freeSpinReady || (data.shopSummary?.freeChestsTotal || 0) > 0 ? ' ●' : ''}</button>
+        <button type="button" data-pred-tab="shop" class="${PRED_SUBTAB === 'shop' ? 'on' : ''}">Магазин${isPredAdmin && (data.shopSummary?.freeSpinReady || (data.shopSummary?.freeChestsTotal || 0) > 0) ? ' ●' : ''}</button>
       </div>
       ${PRED_SUBTAB === 'matches' ? `
         <div class="pred-stake-bar">
@@ -803,7 +804,12 @@ function renderPredictionsContent(app: HTMLElement, data: any) {
         ? renderLeaguesTab()
         : PRED_SUBTAB === 'history'
           ? renderHistoryTab()
-          : renderShopTabHostHtml()}
+          : isPredAdmin
+            ? renderShopTabHostHtml()
+            : `<div class="panel" style="text-align:center;padding:44px 20px">
+                 <div style="font:700 20px Unbounded,Onest,sans-serif;color:#0d2f21;margin-bottom:8px">В разработке</div>
+                 <div class="muted" style="max-width:420px;margin:0 auto">Раздел «Магазин» сейчас готовится к запуску и скоро откроется для всех участников.</div>
+               </div>`}
     ${renderCouponHtml()}
   `);
 
@@ -1229,7 +1235,7 @@ function renderPredictionsContent(app: HTMLElement, data: any) {
     };
   });
 
-  if (PRED_SUBTAB === 'shop') {
+  if (PRED_SUBTAB === 'shop' && isPredAdmin) {
     const shopHost = app.querySelector('#pred_shop_host') as HTMLElement | null;
     if (shopHost) {
       mountPredictionsShopTab(shopHost, {

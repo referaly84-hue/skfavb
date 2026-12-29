@@ -233,6 +233,7 @@ export function registerPredictionsAndAdsAdminRoutes(app: Express, ctx: AdServer
       teamsList: (db.teams || []).filter((t: any) => t.comp === 'rpl' || t.comp === 'fnl').map((t: any) => ({ id: t.id, name: t.name })),
       seasonPrizes: SEASON_PRIZES,
       seasonAwards: db.predictionSeasonAwards || [],
+      isAdmin: req?.me?.role === 'admin',
       shopSummary: buildShopBadgeSummary(wallet),
     });
   });
