@@ -324,7 +324,7 @@ export async function renderAdminAdsTab(ab: HTMLElement, ov: any, _reloadAdmin: 
             <div class="panel" style="margin-bottom:14px;border-top:3px solid #2563eb">
               <div class="row sp" style="gap:8px;margin-bottom:6px">
                 <h3 style="margin:0">Linkni (Спонсоры и Прогнозы)</h3>
-                <span class="adcab-badge ${lnk.enabled !== false ? 'info' : 'muted'}">sell_code: <code>${e(lnk.sellCode || '12t3d')}</code></span>
+                <span class="adcab-badge ${lnk.sellCode && lnk.enabled !== false ? 'info' : 'muted'}">sell_code: <code>${e(lnk.sellCode || 'не задан')}</code></span>
               </div>
               <div class="small muted" style="line-height:1.45;margin-bottom:8px">
                 Webhook URL для настроек Linkni:<br>
@@ -686,7 +686,7 @@ export async function renderAdminAdsTab(ab: HTMLElement, ov: any, _reloadAdmin: 
             <div class="grid g2" style="margin-bottom:10px">
               <label class="small" style="display:block">
                 <span>Linkni <code>sell_code</code> или ссылка <code>t.me/linknibot/app?startapp=x_...</code></span>
-                <input id="adcab_linkni_sell" value="${e(cfg.linkni?.sellCode || '12t3d')}" style="width:100%;margin-top:4px;font-family:monospace">
+                <input id="adcab_linkni_sell" value="${e(cfg.linkni?.sellCode || '')}" placeholder="Введите sell_code (LINKNI_SELL_CODE)" style="width:100%;margin-top:4px;font-family:monospace">
               </label>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
                 <label class="small" style="display:block">

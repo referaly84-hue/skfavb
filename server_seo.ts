@@ -1455,7 +1455,7 @@ ${body}
       res.json({ ok: results.some((r) => r.ok), keyLocation: payload.keyLocation, submittedCount: requestedUrls.length, results });
     } catch (e: any) {
       console.error("[IndexNow] submit failed:", e?.message || e);
-      res.status(500).json({ error: "Ошибка отправки IndexNow" });
+      res.status(500).json({ error: e?.message || "Ошибка отправки IndexNow" });
     }
   });
 

@@ -1233,6 +1233,9 @@ export function registerExternalProvidersRoutes(app: Express, ctx: AdServerConte
     if (!cfg.enabled) {
       return ctx.fail(res, 'Партнёрский блок Linkni временно отключён администратором.');
     }
+    if (!cfg.sellCode) {
+      return ctx.fail(res, 'Партнёрский блок Linkni не настроен администратором.', 503);
+    }
 
     const placement = String(req.body?.placement || '').trim() as 'sponsors' | 'predictions';
     if (placement !== 'sponsors' && placement !== 'predictions') {
@@ -1442,6 +1445,9 @@ export function registerExternalProvidersRoutes(app: Express, ctx: AdServerConte
   app.post('/api/admin/ads/linkni/test', ctx.admin, async (_req, res) => {
     const db = ctx.getDb();
     const cfg = getLinkniConfig(ctx, db);
+    if (!cfg.sellCode) {
+      return ctx.fail(res, 'Linkni sell_code не настроен. Задайте его в админке или через LINKNI_SELL_CODE.', 503);
+    }
     const apiRes = await queryLinkniSubscriptions(cfg.sellCode);
     if (!apiRes.ok) {
       return ctx.fail(res, `Linkni API вернул ошибку: ${apiRes.error}`);

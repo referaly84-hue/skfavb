@@ -1120,7 +1120,21 @@ var needClub = (req: any, res: any, next: any) => {
   next();
 };
 
-var fail = (res: any, msg: any, code = 400) => res.status(code).json({ error: msg });
+var fail = (res: any, msg: any, code = 400) => {
+  const status = Number(code) || 400;
+  const isAdmin = res?.req?.me?.role === "admin";
+  if (status >= 500 && !isAdmin) {
+    console.error("[API 5xx]", res?.req?.method, res?.req?.path, status, msg);
+    const generic =
+      status === 503
+        ? "Сервис временно недоступен"
+        : status === 502
+          ? "Ошибка внешнего сервиса"
+          : "Внутренняя ошибка сервера";
+    return res.status(status).json({ error: generic });
+  }
+  return res.status(status).json({ error: msg });
+};
 
 var portraitJob = { running: false, cancel: false, total: 0, done: 0, updated: 0, notFound: 0, failed: 0, error: "", scope: "", startedAt: 0, finishedAt: 0 };
 
@@ -2263,7 +2277,11 @@ async function startServer(opts?: { startWorkers?: boolean }) {
       details: { status, stack: err?.stack ? String(err.stack).slice(0, 400) : "" },
     });
     if (res.headersSent) return;
-    const publicError = status >= 500 ? "Внутренняя ошибка сервера" : (err?.message || "Ошибка запроса");
+    const isAdmin = req?.me?.role === "admin";
+    const publicError =
+      status >= 500 && !isAdmin
+        ? "Внутренняя ошибка сервера"
+        : (err?.message || "Внутренняя ошибка сервера");
     return res.status(status).json({ error: publicError });
   });
 
@@ -2379,7 +2397,11 @@ async function startServer(opts?: { startWorkers?: boolean }) {
     });
     if (res.headersSent) return;
     if (String(req?.path || "").startsWith("/api")) {
-      const publicError = status >= 500 ? "Внутренняя ошибка сервера" : (err?.message || "Ошибка запроса");
+      const isAdmin = req?.me?.role === "admin";
+      const publicError =
+        status >= 500 && !isAdmin
+          ? "Внутренняя ошибка сервера"
+          : (err?.message || "Внутренняя ошибка сервера");
       return res.status(status).json({ error: publicError });
     }
     return res.status(status).type("text/plain; charset=utf-8").send("Внутренняя ошибка сервера");
@@ -2524,6 +2546,7 @@ export {
   app,
   assignFormationSlots,
   beginLive,
+  fail,
   buildContextualInterviewAnswer,
   buildCtx,
   buildDrawTournamentBrief,

@@ -1603,7 +1603,7 @@ export function getLinkniConfig(ctx: AdServerContext, db: any) {
   const s = db?.settings || {};
   const fromDb = extractLinkniSellCode(s.linkniSellCode);
   const fromCtx = extractLinkniSellCode(ctx.getLinkniSellCode?.());
-  const sellCode = fromDb || fromCtx || '12t3d';
+  const sellCode = fromDb || fromCtx || '';
   const enabled = s.linkniEnabled !== false;
   return { sellCode, enabled };
 }

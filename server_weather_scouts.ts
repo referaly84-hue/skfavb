@@ -3234,7 +3234,7 @@ function resolveLinkniSellCode(): string {
   if (fromEnv) return fromEnv;
   const fromSec = extractLinkniSellCodeFromObj(__srvCtx.readSecretsFile());
   if (fromSec) return fromSec;
-  return "12t3d";
+  return "";
 }
 
 var HARDCODED = {

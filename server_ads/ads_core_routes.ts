@@ -181,9 +181,11 @@ export function registerAdsCoreRoutes(app: Express, ctx: AdServerContext) {
       res.setHeader('Cache-Control', 'no-store');
       return res.send(buf);
     } catch (err: any) {
+      console.error('[adsgram proxy]', err?.message || err);
+      const isAdmin = (req as any)?.me?.role === 'admin';
       return res.status(502).json({
         error: 'Adsgram upstream unreachable',
-        detail: String(err?.message || 'Fetch error'),
+        ...(isAdmin ? { detail: String(err?.message || 'Fetch error') } : {}),
       });
     }
   };

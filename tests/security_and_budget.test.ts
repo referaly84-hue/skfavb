@@ -4,7 +4,7 @@ import type { Server } from "node:http";
 import express from "express";
 import { registerExternalProvidersRoutes } from "../server_ads/external_providers_routes.ts";
 import { applyTeamBudgetChange } from "../server_transfers.ts";
-import { app as mainApp, injectCspNonce } from "../server.ts";
+import { app as mainApp, fail, injectCspNonce } from "../server.ts";
 
 describe("Ad webhooks fail-closed verification", () => {
   let server: Server;
@@ -84,6 +84,22 @@ describe("Ad webhooks fail-closed verification", () => {
       }),
     });
     assert.ok(res.status === 403 || res.status === 503, `Expected 403/503, got ${res.status}`);
+    assert.equal(db.linkniWebhooks.length, 0);
+  });
+
+  it("rejects legacy hardcoded Linkni sell_code (12t3d) with 503 when linkniSellCode is unconfigured", async () => {
+    db.settings.linkniSellCode = "";
+    const res = await fetch(`${baseUrl}/api/linkni/webhook`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        status: "subscribed",
+        user_id: 123456,
+        sell_code: "12t3d",
+        sub_code: "sp_abc",
+      }),
+    });
+    assert.equal(res.status, 503);
     assert.equal(db.linkniWebhooks.length, 0);
   });
 
@@ -217,6 +233,44 @@ describe("CSP nonce hardening & HttpOnly session cookie", () => {
       if (prevAdminCode === undefined) delete process.env.ADMIN_CODE;
       else process.env.ADMIN_CODE = prevAdminCode;
     }
+  });
+
+  it("hides 5xx internal error messages from non-admin callers while preserving details for admins", () => {
+    const makeMockRes = (role?: string) => {
+      const out: { statusCode: number; body: any } = { statusCode: 0, body: null };
+      const res: any = {
+        req: { method: "GET", path: "/api/test-err", me: role ? { role } : null },
+        status(code: number) {
+          out.statusCode = code;
+          return res;
+        },
+        json(payload: any) {
+          out.body = payload;
+          return res;
+        },
+      };
+      return { res, out };
+    };
+
+    const user500 = makeMockRes("club");
+    fail(user500.res, "ENOENT: /app/secret/path.json", 500);
+    assert.equal(user500.out.statusCode, 500);
+    assert.equal(user500.out.body.error, "Внутренняя ошибка сервера");
+
+    const anon503 = makeMockRes();
+    fail(anon503.res, "postgres://user:pass@host/db refused", 503);
+    assert.equal(anon503.out.statusCode, 503);
+    assert.equal(anon503.out.body.error, "Сервис временно недоступен");
+
+    const admin500 = makeMockRes("admin");
+    fail(admin500.res, "ENOENT: /app/secret/path.json", 500);
+    assert.equal(admin500.out.statusCode, 500);
+    assert.equal(admin500.out.body.error, "ENOENT: /app/secret/path.json");
+
+    const user400 = makeMockRes("club");
+    fail(user400.res, "Некорректный запрос", 400);
+    assert.equal(user400.out.statusCode, 400);
+    assert.equal(user400.out.body.error, "Некорректный запрос");
   });
 });
 
