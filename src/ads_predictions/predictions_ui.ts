@@ -1,8 +1,15 @@
 import { setHtml } from "../safe_dom.ts";
 import { B, ensureExtStyles, fmtCoins, fmtCountdown, fmtShortCooldown, getTgUserMeta } from './styles_and_auth.ts';
 import { runAdsgramBlock, runLinkniFlow, runMgramBlock, startMgramCooldownTick } from './ad_providers_client.ts';
+import { ensureShopStyles } from './shop_styles.ts';
+import {
+  invalidatePredictionsShopCache,
+  mountPredictionsShopTab,
+  renderAvatarWithShopFrame,
+  renderShopTabHostHtml,
+} from './shop_ui.ts';
 
-let PRED_SUBTAB: 'matches' | 'leagues' | 'history' = 'matches';
+let PRED_SUBTAB: 'matches' | 'leagues' | 'history' | 'shop' = 'matches';
 let SELECTED_STAKE = 1;
 let PRED_COMP_FILTER = 'all';
 let PRED_SEARCH = '';
@@ -72,6 +79,7 @@ export async function renderPredictionsPage(app: HTMLElement, opts?: { forceRelo
 
 function renderPredictionsContent(app: HTMLElement, data: any) {
   ensureExtStyles();
+  ensureShopStyles();
   const { api, e, toast } = B();
 
   const wallet = data.wallet;
@@ -469,6 +477,9 @@ function renderPredictionsContent(app: HTMLElement, data: any) {
                 const rank = idx + 1;
                 const isMe = r.actorKey === data.actorKey || (Array.isArray(r.aliasActorKeys) && r.aliasActorKeys.includes(data.actorKey));
                 const subBits: string[] = [];
+                if (r.shopTitle) {
+                  subBits.push(`<span style="color:#0f5132;font-weight:700">${e(r.shopTitle)}</span>`);
+                }
                 if (r.teamName) {
                   subBits.push(
                     `<span style="display:inline-flex;align-items:center;gap:4px;vertical-align:middle">${
@@ -484,10 +495,7 @@ function renderPredictionsContent(app: HTMLElement, data: any) {
                 const subHtml = subBits.length
                   ? subBits.join('<span style="opacity:0.55">·</span>')
                   : '<span>Участник</span>';
-                const initialChar = e((String(r.displayName || 'У').replace(/^@/, '') || 'У').slice(0, 1).toUpperCase());
-                const avatarHtml = r.photoUrl
-                  ? `<img src="${e(r.photoUrl)}" alt="" referrerpolicy="no-referrer" style="width:32px;height:32px;border-radius:50%;object-fit:cover;flex-shrink:0;border:1px solid var(--line)" data-hide-on-error data-show-next-on-error><div style="width:32px;height:32px;border-radius:50%;background:var(--deep);color:#fff;display:none;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0">${initialChar}</div>`
-                  : `<div style="width:32px;height:32px;border-radius:50%;background:var(--deep);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0">${initialChar}</div>`;
+                const avatarHtml = renderAvatarWithShopFrame(r.displayName, r.photoUrl, r.shopFrame, 32, e);
                 const valHtml = focusCol === 'correct'
                   ? `<td style="color:#15803d;font-weight:700">${r.correct}</td>`
                   : focusCol === 'wrong'
@@ -502,7 +510,7 @@ function renderPredictionsContent(app: HTMLElement, data: any) {
                     <div style="display:flex;align-items:center;gap:9px">
                       ${avatarHtml}
                       <div style="min-width:0">
-                        <div style="font-weight:600;line-height:1.25">${e(r.displayName)}${isMe ? ' (вы)' : ''}${r.cups > 0 ? ` <span title="Кубок победителя Лиги прогнозов" style="margin-left:4px">🏆${r.cups > 1 ? '×' + r.cups : ''}</span>` : ''}</div>
+                        <div style="font-weight:600;line-height:1.25">${e(r.displayName)}${r.shopBadge ? ` <span title="Значок">${e(r.shopBadge)}</span>` : ''}${isMe ? ' (вы)' : ''}${r.cups > 0 ? ` <span title="Кубок победителя Лиги прогнозов" style="margin-left:4px">🏆${r.cups > 1 ? '×' + r.cups : ''}</span>` : ''}</div>
                         <div class="small muted" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:2px;line-height:1.2">${subHtml}</div>
                       </div>
                     </div>
@@ -536,7 +544,7 @@ function renderPredictionsContent(app: HTMLElement, data: any) {
               <td class="l"><b>${e(p.homeName)} — ${e(p.awayName)}</b><div class="small muted">${e(p.label)} · ${e(p.date)}</div></td>
               <td class="l">
                 <div style="font-weight:600">${e(p.pickLabel || p.pick)}${p.market === 'outcome' && p.exactHome !== null && p.exactAway !== null ? ` (бонус ${p.exactHome}:${p.exactAway})` : ''}</div>
-                <div class="small muted">${e(p.marketTitle || 'Исход матча')}</div>
+                <div class="small muted">${e(p.marketTitle || 'Исход матча')}${p.boostX2 ? ' · ×2 очки' : ''}${p.luckyBonus3 ? ' · +3 очка' : ''}${p.insured ? ' · Страховка' : ''}</div>
               </td>
               <td><b>×${Number(p.odd || 1.35).toFixed(2)}</b></td>
               <td>${fmtCoins(p.stake)} мон.</td>
@@ -552,9 +560,11 @@ function renderPredictionsContent(app: HTMLElement, data: any) {
               <td>${
                 p.status === 'won'
                   ? `+${p.pointsAwarded} очк.${p.motBonusAwarded > 0 ? ` <span class="small" style="color:#b45309;font-weight:700">(+${p.motBonusAwarded} Матч тура)</span>` : ''} / +${fmtCoins(p.coinsWon)} мон.`
-                  : p.status === 'void'
-                    ? `+${fmtCoins(p.coinsWon)} мон.`
-                    : '—'
+                  : p.status === 'lost' && p.insuranceRefunded > 0
+                    ? `<span style="color:#0369a1;font-weight:600">+${fmtCoins(p.insuranceRefunded)} мон. (страховка)</span>`
+                    : p.status === 'void'
+                      ? `+${fmtCoins(p.coinsWon)} мон.`
+                      : '—'
               }</td>
             </tr>`).join('')}
         </tbody></table></div>`
@@ -639,15 +649,15 @@ function renderPredictionsContent(app: HTMLElement, data: any) {
       <div class="pred-hero-right">
         ${viewerName ? `
           <div class="pred-tg-user">
-            ${viewerPhoto ? `<img src="${e(viewerPhoto)}" alt="" referrerpolicy="no-referrer" class="pred-tg-ava" data-hide-on-error>` : ''}
+            <span id="pred_hero_ava_wrap" style="display:inline-flex">${renderAvatarWithShopFrame(viewerName, viewerPhoto, data.shopSummary?.equipped?.frame, 34, e)}</span>
             <div>
-              <div style="font-weight:600">${e(viewerName)}</div>
-              <div style="font-size:11px;color:#b8d4c2">Отображается в лиге</div>
+              <div style="font-weight:600">${e(viewerName)} <span id="pred_hero_badge">${e(data.shopSummary?.equipped?.badge || '')}</span></div>
+              <div id="pred_hero_sub" style="font-size:11px;color:#b8d4c2">${e(data.shopSummary?.equipped?.title || 'Отображается в лиге')}</div>
             </div>
           </div>` : ''}
         <div class="pred-wallet">
           <div class="pred-wallet-lbl">Ваш баланс</div>
-          <div class="pred-wallet-val">${fmtCoins(wallet.coins)} мон.</div>
+          <div class="pred-wallet-val" id="pred_wallet_val">${fmtCoins(wallet.coins)} мон.</div>
         </div>
       </div>
     </div>
@@ -776,6 +786,7 @@ function renderPredictionsContent(app: HTMLElement, data: any) {
         <button type="button" data-pred-tab="matches" class="${PRED_SUBTAB === 'matches' ? 'on' : ''}">Линия матчей (${data.fixtures.length})</button>
         <button type="button" data-pred-tab="leagues" class="${PRED_SUBTAB === 'leagues' ? 'on' : ''}">Таблица лидеров (${data.leaderboard.length})</button>
         <button type="button" data-pred-tab="history" class="${PRED_SUBTAB === 'history' ? 'on' : ''}">Мои ставки (${(data.myPredictions || []).length})</button>
+        <button type="button" data-pred-tab="shop" class="${PRED_SUBTAB === 'shop' ? 'on' : ''}">Магазин${data.shopSummary?.freeSpinReady || (data.shopSummary?.freeChestsTotal || 0) > 0 ? ' ●' : ''}</button>
       </div>
       ${PRED_SUBTAB === 'matches' ? `
         <div class="pred-stake-bar">
@@ -786,7 +797,13 @@ function renderPredictionsContent(app: HTMLElement, data: any) {
         </div>` : ''}
     </div>
 
-    ${PRED_SUBTAB === 'matches' ? renderMatchesTab() : PRED_SUBTAB === 'leagues' ? renderLeaguesTab() : renderHistoryTab()}
+    ${PRED_SUBTAB === 'matches'
+      ? renderMatchesTab()
+      : PRED_SUBTAB === 'leagues'
+        ? renderLeaguesTab()
+        : PRED_SUBTAB === 'history'
+          ? renderHistoryTab()
+          : renderShopTabHostHtml()}
     ${renderCouponHtml()}
   `);
 
@@ -862,6 +879,7 @@ function renderPredictionsContent(app: HTMLElement, data: any) {
         const adRes = await runAdsgramBlock(blockKey, `Пополнение баланса: ${label}`);
         if (!adRes) return;
         const res = await api('/predictions/earn-coins', { blockKey, adProof: adRes.adProof });
+        invalidatePredictionsShopCache();
         toast(res.message);
         renderPredictionsPage(app, { forceReload: true, silent: true });
       } catch (err: any) {
@@ -887,6 +905,7 @@ function renderPredictionsContent(app: HTMLElement, data: any) {
         );
         if (!adRes) return;
         const res = await api('/predictions/earn-coins', { blockKey: 'coins_mgram', adProof: adRes.adProof });
+        invalidatePredictionsShopCache();
         toast(res.message);
         renderPredictionsPage(app, { forceReload: true, silent: true });
       } catch (err: any) {
@@ -907,7 +926,10 @@ function renderPredictionsContent(app: HTMLElement, data: any) {
       predLinkniBtn.disabled = true;
       try {
         await runLinkniFlow('predictions', {
-          onCredited: () => renderPredictionsPage(app, { forceReload: true, silent: true }),
+          onCredited: () => {
+            invalidatePredictionsShopCache();
+            renderPredictionsPage(app, { forceReload: true, silent: true });
+          },
         });
       } finally {
         if (document.body.contains(predLinkniBtn)) predLinkniBtn.disabled = false;
@@ -1168,6 +1190,7 @@ function renderPredictionsContent(app: HTMLElement, data: any) {
           }),
         ]);
         if (timeoutId) clearTimeout(timeoutId);
+        invalidatePredictionsShopCache();
         toast(res.message);
         COUPON_ITEMS = [];
         if (typeof res.coins === 'number') data.wallet.coins = res.coins;
@@ -1205,6 +1228,38 @@ function renderPredictionsContent(app: HTMLElement, data: any) {
       renderPredictionsContent(app, data);
     };
   });
+
+  if (PRED_SUBTAB === 'shop') {
+    const shopHost = app.querySelector('#pred_shop_host') as HTMLElement | null;
+    if (shopHost) {
+      mountPredictionsShopTab(shopHost, {
+        viewerName,
+        viewerPhoto,
+        onCoinsChanged: (coins, shopBadge) => {
+          data.wallet.coins = coins;
+          if (shopBadge) {
+            data.shopSummary = { ...(data.shopSummary || {}), ...shopBadge };
+          }
+          const wEl = document.getElementById('pred_wallet_val');
+          if (wEl) wEl.textContent = `${fmtCoins(coins)} мон.`;
+          const shopTabBtn = app.querySelector('[data-pred-tab="shop"]');
+          if (shopTabBtn && shopBadge) {
+            shopTabBtn.textContent = `Магазин${shopBadge.freeSpinReady || (shopBadge.freeChestsTotal || 0) > 0 ? ' ●' : ''}`;
+          }
+          if (shopBadge?.equipped) {
+            const avaWrap = document.getElementById('pred_hero_ava_wrap');
+            if (avaWrap && viewerName) {
+              setHtml(avaWrap, renderAvatarWithShopFrame(viewerName, viewerPhoto, shopBadge.equipped.frame, 34, e));
+            }
+            const badgeEl = document.getElementById('pred_hero_badge');
+            if (badgeEl) badgeEl.textContent = shopBadge.equipped.badge || '';
+            const subEl = document.getElementById('pred_hero_sub');
+            if (subEl) subEl.textContent = shopBadge.equipped.title || 'Отображается в лиге';
+          }
+        },
+      });
+    }
+  }
 }
 
 let nationalTimerHandle: any = null;

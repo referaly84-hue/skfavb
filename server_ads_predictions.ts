@@ -6,6 +6,7 @@ import {
 import { registerExternalProvidersRoutes } from './server_ads/external_providers_routes.ts';
 import { registerAdsCoreRoutes } from './server_ads/ads_core_routes.ts';
 import { registerPredictionsAndAdsAdminRoutes } from './server_ads/predictions_admin_routes.ts';
+import { registerPredictionsShopRoutes } from './server_ads/predictions_shop.ts';
 
 export {
   type AdsgramBlockDef,
@@ -88,4 +89,5 @@ export function registerAdsAndPredictionsRoutes(app: Express, ctx: AdServerConte
   registerExternalProvidersRoutes(app, ctx);
   registerAdsCoreRoutes(app, ctx);
   registerPredictionsAndAdsAdminRoutes(app, ctx);
+  registerPredictionsShopRoutes(app, ctx);
 }

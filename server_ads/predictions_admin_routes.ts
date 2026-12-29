@@ -60,6 +60,10 @@ import {
   getNationalProposals,
   settlePredictionsForFixture,
 } from './predictions_national_logic.ts';
+import {
+  applyActiveBoostersOnBet,
+  buildShopBadgeSummary,
+} from './predictions_shop.ts';
 
 export function registerPredictionsAndAdsAdminRoutes(app: Express, ctx: AdServerContext) {
   app.get('/api/predictions', (req: any, res) => {
@@ -229,6 +233,7 @@ export function registerPredictionsAndAdsAdminRoutes(app: Express, ctx: AdServer
       teamsList: (db.teams || []).filter((t: any) => t.comp === 'rpl' || t.comp === 'fnl').map((t: any) => ({ id: t.id, name: t.name })),
       seasonPrizes: SEASON_PRIZES,
       seasonAwards: db.predictionSeasonAwards || [],
+      shopSummary: buildShopBadgeSummary(wallet),
     });
   });
 
@@ -425,14 +430,16 @@ export function registerPredictionsAndAdsAdminRoutes(app: Express, ctx: AdServer
       coinsWon: 0,
       createdAt: new Date().toISOString(),
     };
+    const appliedBoosters = applyActiveBoostersOnBet(check.wallet, pred);
     db.predictions.push(pred);
-    ctx.save("predictions");
+    ctx.save(appliedBoosters.length ? ["predictions", "predictionWallets"] : "predictions");
 
     res.json({
       ok: 1,
       prediction: pred,
       coins: check.wallet.coins,
-      message: `Ставка «${s.pickLabel}» (×${s.odd.toFixed(2)}) принята — списано ${s.stake} мон.`,
+      appliedBoosters,
+      message: `Ставка «${s.pickLabel}» (×${s.odd.toFixed(2)}) принята — списано ${s.stake} мон.${appliedBoosters.length ? ` · Активны: ${appliedBoosters.join(', ')}` : ''}`,
     });
   });
 
@@ -473,10 +480,12 @@ export function registerPredictionsAndAdsAdminRoutes(app: Express, ctx: AdServer
         coinsWon: 0,
         createdAt: nowIso,
       };
+      const applied = applyActiveBoostersOnBet(check.wallet, pred);
+      if (applied.length) (pred as any).appliedBoosters = applied;
       db.predictions.push(pred);
       created.push(pred);
     }
-    ctx.save("predictions");
+    ctx.save(["predictions", "predictionWallets"]);
 
     res.json({
       ok: 1,

@@ -1447,7 +1447,9 @@ export function settlePredictionsForFixture(ctx: AdServerContext, f: any): numbe
 
     const motBonus = ctx.getMatchOfTheTourInfo?.(f)?.isMatchOfTheTour ? 2 : 0;
     if (outcomeState === 'won') {
-      const pts = Math.max(1, Math.round(stake * odd * 1.5)) + (exactBonus ? 5 : 0) + motBonus;
+      let pts = Math.max(1, Math.round(stake * odd * 1.5)) + (exactBonus ? 5 : 0) + motBonus;
+      if (p.luckyBonus3) pts += 3;
+      if (p.boostX2) pts *= 2;
       const coinsBack = roundCoins(stake * odd) + (exactBonus ? 2 : 0);
       p.pointsAwarded = pts;
       p.motBonusAwarded = motBonus;
@@ -1466,8 +1468,16 @@ export function settlePredictionsForFixture(ctx: AdServerContext, f: any): numbe
     } else {
       p.pointsAwarded = 0;
       p.motBonusAwarded = 0;
-      p.coinsWon = 0;
       p.exactHit = false;
+      if (p.insured) {
+        const refund = roundCoins(Math.max(0.5, stake * 0.5));
+        p.coinsWon = refund;
+        p.insuranceRefunded = refund;
+        const w = ensureWallet(db, p.actorKey);
+        w.coins = roundCoins(Number(w.coins || 0) + refund);
+      } else {
+        p.coinsWon = 0;
+      }
     }
     settledCount++;
   }
@@ -1701,6 +1711,9 @@ export function computePredictionLeaderboard(ctx: AdServerContext, season: strin
       teamLogo: tid ? ctx.teamLogo(tid) : null,
       favoriteTeamName: favT?.name || null,
       cups: cupCount,
+      shopFrame: prof.shopCosmetics?.frame || wallets[actorKey]?.shop?.equipped?.frame?.replace(/^frame_/, '') || '',
+      shopTitle: prof.shopCosmetics?.title || '',
+      shopBadge: prof.shopCosmetics?.badge || '',
       correct: 0,
       wrong: 0,
       pending: 0,
